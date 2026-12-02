@@ -232,19 +232,22 @@ async function sugerir(texto) {
     // Leyes precargadas cuyo tema coincide ("arriendo", "consumidor"): primero, para abrirlas directo
     const leyes = q.sigla ? [] : INDICE.leyes.filter(l => q.palabras.every(w => normal(l.tema + " " + l.alias.join(" ") + " " + l.nombre).includes(w)))
       .slice(0, 3).map(l => ({ s: l.sigla, indice: true }));
-    const arts = await buscarTexto(q.palabras, q.sigla);
+    const arts = await buscarTexto(q.palabras, q.sigla, /^\s*["“”]/.test(texto));
     if (!leyes.length) return arts;
     return Object.assign([{ titulo: "Leyes" }, ...leyes, { titulo: "Artículos" }, ...arts.filter(x => !x.ayuda)], { palabras: arts.palabras });
   }
   return [];
 }
 
-async function buscarTexto(palabras, sigla) {
+async function buscarTexto(palabras, sigla, soloExacta = false) {
   // Códigos + leyes ya abiertas (las precargadas se buscan cuando se abren, para no descargarlas todas)
   const siglas = sigla ? [sigla] : [...new Set([...INDICE.codigos.map(c => c.sigla), ...Object.keys(CODIGOS)])];
   await Promise.all(siglas.map(cargarCodigo));
-  const res = [];
-  const frase = palabras.join(" ");
+  // Frase exacta: las palabras en ese orden, seguidas; solo se toleran hasta 2 palabras cortas entre ellas
+  // ("nulidad absoluta", "nulidad de la sentencia" aunque "de la" no se escriba)
+  const escapar = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const reFrase = palabras.length > 1 ? new RegExp(palabras.map(escapar).join("(?:\\W+[a-z]{1,3}){0,2}\\W+")) : null;
+  const exactas = [], otras = [];
   for (const s of siglas) {
     for (const a of CODIGOS[s].articulos) {
       if (!a.tn) a.tn = normal(a.t);
@@ -255,13 +258,19 @@ async function buscarTexto(palabras, sigla) {
         puntos += 1 + (a.tn.split(w).length - 2) * 0.2 + (i < 120 ? 0.5 : 0);
       }
       if (!ok) continue;
-      if (palabras.length > 1 && a.tn.includes(frase)) puntos += 2 + (a.tn.split(frase).length - 2) * 0.5;
-      res.push({ s, a, puntos });
+      if (reFrase && reFrase.test(a.tn)) exactas.push({ s, a, puntos });
+      else if (!soloExacta || !reFrase) otras.push({ s, a, puntos });
     }
   }
-  res.sort((x, y) => y.puntos - x.puntos);
-  const top = res.slice(0, 25);
-  if (!top.length) top.push({ ayuda: "Sin resultados en los códigos." });
+  exactas.sort((x, y) => y.puntos - x.puntos);
+  otras.sort((x, y) => y.puntos - x.puntos);
+  let top;
+  if (reFrase && exactas.length && otras.length) {
+    top = [{ titulo: `Frase exacta (${exactas.length})` }, ...exactas.slice(0, 20),
+      { titulo: `Con las palabras separadas (${otras.length})` }, ...otras.slice(0, Math.max(5, 25 - exactas.length))];
+  } else top = [...exactas, ...otras].slice(0, 25);
+  if (!top.length) top.push({ ayuda: soloExacta ? "Ningún artículo tiene esa frase exacta." : "Sin resultados en los códigos." });
+  else if (reFrase && !soloExacta && !exactas.length) top.unshift({ ayuda: "Nadie usa esa frase exacta; estos artículos tienen las palabras por separado." });
   top.palabras = palabras;
   return top;
 }
@@ -422,6 +431,7 @@ const rutaActual = () => location.hash.replace(/^#\/?/, "").split("/").map(decod
 let rutaPrevia = null;
 async function router() {
   guardarPendiente(); cerrarSug(); ocultarBarraSub();
+  vista.classList.remove("con-lateral");
   const ruta = rutaActual();
   const [a, b] = ruta;
   const anterior = rutaPrevia; rutaPrevia = ruta;
@@ -537,7 +547,21 @@ async function vistaArticulo(sigla, n) {
   const cambio = nota && nota.hash !== hash(a.t);
   const estado = estadoArticulo(c, a);
   const urlBcn = `https://www.bcn.cl/leychile/navegar?idNorma=${c.idNorma}&idParte=${a.i}`;
-  vista.innerHTML = `
+  // Artículos del mismo título (como el árbol de la BCN), con el inicio de su texto
+  const ruta = a.r.join("|");
+  let hermanos = c.articulos.filter(x => x.r.join("|") === ruta);
+  if (hermanos.length > 60) { const p = hermanos.indexOf(a); hermanos = hermanos.slice(Math.max(0, p - 30), p + 30); }
+  const inicio = x => x.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*(\(\d+\)\.?\s*)?/, "").slice(0, 80);
+  const ancho = matchMedia("(min-width: 1100px)").matches;
+  const lateral = hermanos.length > 1 ? `
+    <aside class="mismo-titulo"><details ${ancho ? "open" : ""}>
+      <summary><span class="mt-titulo">${esc(a.r[a.r.length - 1] || c.nombre)}</span>
+        <span class="mt-cuenta">${hermanos.length} artículos</span></summary>
+      <ol>${hermanos.map(x => `<li${x === a ? ' class="actual" aria-current="true"' : ""}><a href="#/${sigla}/${encodeURIComponent(x.n)}">
+        <b>Art. ${esc(x.n)}</b>${notaDe(sigla, x) ? " 📝" : ""}<small>${esc(inicio(x))}…</small></a></li>`).join("")}</ol>
+    </details></aside>` : "";
+  vista.classList.toggle("con-lateral", !!lateral);
+  vista.innerHTML = `${lateral}<div class="cuerpo-articulo">
     <div class="codigo-nombre">${esc(c.nombre)}</div>
     <div class="ruta">${a.r.map(x => `<span>${esc(x)}</span>`).join("")}</div>
     <h1>Artículo ${esc(a.n)}</h1>
@@ -560,7 +584,9 @@ async function vistaArticulo(sigla, n) {
       ${sig ? `<a class="boton" href="#/${sigla}/${encodeURIComponent(sig.n)}">Art. ${esc(sig.n)} →</a>` : "<span></span>"}
     </nav>
     <p class="fuente">Texto de LeyChile (BCN), descargado el ${esc(fechaCL(c.descargado))}.
-      Prototipo de prueba: confirma siempre en la <a href="${urlBcn}" target="_blank" rel="noopener">versión oficial</a>.</p>`;
+      Prototipo de prueba: confirma siempre en la <a href="${urlBcn}" target="_blank" rel="noopener">versión oficial</a>.</p></div>`;
+  const actual = vista.querySelector(".mismo-titulo li.actual");
+  if (actual && ancho) { const ol = actual.parentElement; ol.scrollTop = actual.offsetTop - ol.clientHeight / 3; }
   pintarTexto();
   pintarPostits();
   $("#estado").addEventListener("click", () => {
