@@ -90,7 +90,7 @@ def numero_ordinal(palabra):
 
 def numero_articulo(texto, ruta):
     """Devuelve (numero_normalizado, encabezado) o (None, None) si el fragmento no es un artículo."""
-    t = texto.strip()
+    t = re.sub(r'^["“«]+\s*', "", texto.strip())  # a veces la BCN deja una comilla antes de "Artículo"
     transitorio = any("transitori" in sin_tildes(r.lower()) for r in ruta) or bool(
         re.match(r"^\s*Art[íi]culo\s+\S+\s+transitori", t, re.I))
     m = re.match(

@@ -49,7 +49,7 @@ const BCNConv = (() => {
   const RE_SIMPLE = new RegExp("^" + ART + "\\s*(\\d+)");
 
   function numeroArticulo(texto, ruta) {
-    const t = texto.trim();
+    const t = texto.trim().replace(/^["“«]+\s*/, "");   // a veces la BCN deja una comilla antes de "Artículo"
     const transitorio = ruta.some(r => sinTildes(r.toLowerCase()).includes("transitori"))
       || /^\s*Art[íi]culo\s+\S+\s+transitori/i.test(t);
     let m = t.match(RE_NUM), n;
