@@ -37,7 +37,41 @@ const etiqueta = c => ETIQUETAS[c] || COLORES.find(x => x.c === c)?.nombre || c;
 
 /* ---------------- Datos ---------------- */
 let INDICE = null;                  // datos/indice.json
-let API = false;                    // ¿hay servidor intermediario con la BCN?
+let API = false;                    // ¿se puede traer cualquier ley de la BCN?
+let MODO_API = "";                  // "local": servidor.py en la red de la casa · "nube": intermediario en Cloudflare
+// Intermediario en la nube (intermediario/worker.js): solo reenvía las consultas a LeyChile; la conversión se hace aquí
+const NUBE = "https://al-articulo-bcn.al-articulo.workers.dev";
+async function jsonNube(ruta) {
+  const r = await fetch(NUBE + ruta);
+  if (!r.ok) throw new Error("BCN");
+  return r.json();
+}
+async function buscarBcn(texto, n = 8) {
+  if (MODO_API === "local") return (await fetch(`api/buscar?q=${encodeURIComponent(texto)}`)).json();
+  return BCNConv.resultadosBusqueda(await jsonNube(`/buscar?q=${encodeURIComponent(texto)}&n=${n}`));
+}
+const fechaOrden = f => String(f).split("-").reverse().join("-");   // "30-05-2000" → "2000-05-30"
+const capitalizar = s => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
+// Igual que servidor.py/obtener_norma: si la ley tiene texto refundido, se usa el más reciente
+async function normaNube(sigla) {
+  let datos, refundida = null, nombre = "";
+  if (/^ley\d+$/.test(sigla)) {
+    const num = sigla.slice(3);
+    nombre = `Ley ${conPuntos(num)}`;
+    const r = (await buscarBcn(`ley ${num}`, 10).catch(() => []))
+      .find(x => x.numero === num && x.tipo.toLowerCase() === "ley" && x.refundidaEn.length);
+    if (r) {
+      const u = [...r.refundidaEn].sort((a, b) => fechaOrden(a[3]).localeCompare(fechaOrden(b[3]))).pop();
+      refundida = { idNorma: parseInt(u[0], 10), norma: `${u[1]} ${u[2]}`, fecha: u[3] };
+      datos = await jsonNube(`/norma?idNorma=${refundida.idNorma}`);
+    } else datos = await jsonNube(`/norma?idLey=${num}`);
+  } else datos = await jsonNube(`/norma?idNorma=${sigla.slice(1)}`);
+  const norma = BCNConv.convertir(datos, sigla, nombre);
+  if (refundida) norma.refundida = refundida;
+  if (!norma.nombre) norma.nombre = norma.identificacion.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) || `Norma ${sigla.slice(1)}`;
+  norma.nombreLargo = capitalizar(norma.titulo);
+  return norma;
+}
 const CODIGOS = {};                 // sigla → norma cargada
 const cargas = {};                  // sigla → Promise
 let ALIAS = [];                     // [[alias normalizado, sigla]] del más largo al más corto
@@ -59,10 +93,10 @@ function cargarCodigo(sigla) {
     let url;
     if (esCodigo(sigla) || esPrecargada(sigla)) url = `datos/${sigla}.json`;
     else if (!API) return Promise.reject(new Error("sin servidor"));
-    else if (/^ley\d+$/.test(sigla)) url = `api/norma?ley=${sigla.slice(3)}`;
-    else if (/^n\d+$/.test(sigla)) url = `api/norma?id=${sigla.slice(1)}`;
-    else return Promise.reject(new Error("desconocido"));
-    cargas[sigla] = fetch(url).then(r => { if (!r.ok) throw new Error("BCN"); return r.json(); }).then(c => {
+    else if (!esNormaRemota(sigla)) return Promise.reject(new Error("desconocido"));
+    else if (MODO_API === "local") url = /^ley\d+$/.test(sigla) ? `api/norma?ley=${sigla.slice(3)}` : `api/norma?id=${sigla.slice(1)}`;
+    const pedido = url ? fetch(url).then(r => { if (!r.ok) throw new Error("BCN"); return r.json(); }) : normaNube(sigla);
+    cargas[sigla] = pedido.then(c => {
       c.porClave = new Map();
       c.articulos.forEach((a, i) => { a.pos = i; a.k = claveNum(a.n); a.base = a.k.match(/^\d+/)?.[0] || a.k; c.porClave.set(a.k, a); });
       CODIGOS[sigla] = c;
@@ -217,6 +251,10 @@ async function sugerir(texto) {
       if (leyes.length) return res.length
         ? [{ titulo: "Leyes" }, ...leyes, { titulo: "Artículos" }, ...res.slice(0, 8)]
         : leyes;
+      if (/^\d{4,5}$/.test(q.num) && API) {   // con intermediario: cualquier ley de la BCN por su número
+        const ley = { s: "ley" + q.num, indice: true };
+        return res.length ? [{ titulo: "Leyes" }, ley, { titulo: "Artículos" }, ...res.slice(0, 8)] : [ley];
+      }
       if (!res.length && /^\d{4,5}$/.test(q.num)) {
         const s = "ley" + q.num;
         return [{ ayuda: `No hay artículo ${esc(q.num)} en los códigos. ¿Buscas la ${esc(nombreCodigo(s))}? Todavía no está incluida: <a href="${urlBcnLey(s)}" target="_blank" rel="noopener">ábrela en la BCN ↗</a>` }];
@@ -376,7 +414,7 @@ async function actualizarSugerencias() {
   if (API && !q.num && !q.sigla && q.palabras.join("").length >= 4) {
     timerBcn = setTimeout(async () => {
       try {
-        const r = await (await fetch(`api/buscar?q=${encodeURIComponent(texto)}`)).json();
+        const r = await buscarBcn(texto);
         if (mio !== turno || !r.length) return;
         const locales = items.filter(x => !x.ayuda);
         const extra = [{ titulo: "Leyes y normas en la BCN" }, ...r.slice(0, 6).map(b => ({ bcn: b }))];
@@ -927,6 +965,8 @@ function vistaLeyes() {
   try { await cargarIndice(); }
   catch { vista.innerHTML = `<p>No se pudieron cargar los datos. Revisa tu conexión y recarga.</p>`; return; }
   try { API = (await fetch("api/estado")).ok; } catch { API = false; }
+  if (API) MODO_API = "local";
+  else if (NUBE && typeof BCNConv !== "undefined") { API = true; MODO_API = "nube"; }
   router();
   const ocioso = window.requestIdleCallback || (f => setTimeout(f, 300));
   ocioso(() => INDICE.codigos.forEach(c => cargarCodigo(c.sigla)));

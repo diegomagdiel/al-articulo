@@ -1,6 +1,6 @@
 // Funciona sin conexión después de la primera visita: muestra lo guardado y actualiza en segundo plano.
-const CACHE = "al-articulo-v6";
-const BASICOS = ["./", "index.html", "estilos.css", "app.js", "manifest.webmanifest", "icono.svg", "datos/indice.json"];
+const CACHE = "al-articulo-v7";
+const BASICOS = ["./", "index.html", "estilos.css", "convertir.js", "app.js", "manifest.webmanifest", "icono.svg", "datos/indice.json"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICOS)).then(() => self.skipWaiting()));

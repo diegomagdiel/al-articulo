@@ -29,6 +29,11 @@ a Google, LeyChile o IURA, y si las notas tipo post-it en el teléfono sirven.
 - **Actualización automática**: `.github/workflows/actualizar-leyes.yml` corre cada noche, vuelve a descargar todo desde
   la BCN y hace commit **solo si algún texto cambió**. Se puede lanzar a mano desde la pestaña *Actions*.
 - Agregar una ley precargada: sumarla a la lista `LEYES` de `herramientas/descargar_bcn.py`.
+- **Cualquier otra ley de la BCN**: la app la pide al intermediario `intermediario/worker.js`, publicado en Cloudflare
+  Workers (plan gratuito) en https://al-articulo-bcn.al-articulo.workers.dev. Solo reenvía dos consultas públicas de
+  LeyChile y solo responde a los orígenes de la app; la conversión se hace en el navegador con `convertir.js`
+  (misma lógica que `descargar_bcn.py`: si se cambia una, cambiar la otra). Publicar cambios del intermediario:
+  `npx.cmd wrangler@4 deploy` desde `intermediario/` (la sesión de Wrangler es de la cuenta de Cloudflare de Diego).
 - Las notas de cada persona viven en su propio navegador; cambiar de dirección (de la red local a la pública) obliga a
   pasarlas con "Exportar / Importar respaldo" en *Mis notas*.
 
