@@ -569,6 +569,48 @@ async function vistaIndiceCodigo(sigla) {
 }
 let indiceSoloNotas = false;
 
+// "libro › título › párrafo": nombres de las divisiones que usa la norma, en orden
+function nivelesNorma(arts) {
+  const conteo = [];   // por nivel: cuántos artículos caen en cada tipo de división; gana el más frecuente
+  for (const x of arts) x.r.forEach((seg, i) => {
+    const m = normal(seg).match(/^(libro|titulo|parrafo|capitulo|seccion|§)/);
+    if (!m) return;
+    const tipo = { titulo: "título", parrafo: "párrafo", capitulo: "capítulo", seccion: "sección", "§": "párrafo" }[m[1]] || m[1];
+    (conteo[i] = conteo[i] || {})[tipo] = (conteo[i][tipo] || 0) + 1;
+  });
+  const nombres = conteo.filter(Boolean).map(c => Object.entries(c).sort((x, y) => y[1] - x[1])[0][0]);
+  return nombres.filter((n, i) => n !== nombres[i - 1]).join(" › ") || "artículo";
+}
+function arbolLateral(c, a, sigla, abierto) {
+  const base = -1;                                                 // toda la norma, no solo el título (pedido de la usuaria)
+  const grupo = c.articulos;
+  if (grupo.length < 2) return "";
+  const camino = a.r.slice(base + 1);
+  const cuenta = new Map();                                        // artículos bajo cada título/párrafo
+  for (const x of grupo) { const p = x.r.slice(base + 1); for (let i = 1; i <= p.length; i++) { const k = p.slice(0, i).join("|"); cuenta.set(k, (cuenta.get(k) || 0) + 1); } }
+  const inicio = x => x.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*(\(\d+\)\.?\s*)?/, "").slice(0, 80);
+  let html = "", pila = [];
+  for (const x of grupo) {
+    const p = x.r.slice(base + 1);
+    let comun = 0;
+    while (comun < pila.length && comun < p.length && pila[comun] === p[comun]) comun++;
+    while (pila.length > comun) { html += "</div></details>"; pila.pop(); }
+    while (pila.length < p.length) {
+      const nivel = pila.length, k = p.slice(0, nivel + 1).join("|");
+      const enCamino = camino.slice(0, nivel + 1).join("|") === k;
+      html += `<details class="nivel n${Math.min(nivel, 2)}"${enCamino ? " open" : ""}><summary>${esc(p[nivel].replace(/\s*·\s*V[ée]anse\b.*$/i, ""))}<span class="mt-n">${cuenta.get(k)}</span></summary><div>`;
+      pila.push(p[nivel]);
+    }
+    html += `<a class="art${x === a ? " actual" : ""}"${x === a ? ' aria-current="true"' : ""} href="#/${sigla}/${encodeURIComponent(x.n)}">
+      <b>Art. ${esc(x.n)}</b>${notaDe(sigla, x) ? " 📝" : ""}<small>${esc(inicio(x))}…</small></a>`;
+  }
+  html += "</div></details>".repeat(pila.length);
+  return `<aside class="mismo-titulo"><details ${abierto ? "open" : ""}>
+    <summary><span class="mt-titulo">${esc(c.nombre)}</span>
+      <span class="mt-cuenta">${grupo.length} artículos · todos, por ${esc(nivelesNorma(grupo))}</span></summary>
+    <div class="arbol">${html}</div></details></aside>`;
+}
+
 let artActual = null;
 async function vistaArticulo(sigla, n) {
   if (!CODIGOS[sigla]) vista.innerHTML = `<p class="cargando"><span class="girando"></span> Cargando…</p>`;
@@ -585,19 +627,10 @@ async function vistaArticulo(sigla, n) {
   const cambio = nota && nota.hash !== hash(a.t);
   const estado = estadoArticulo(c, a);
   const urlBcn = `https://www.bcn.cl/leychile/navegar?idNorma=${c.idNorma}&idParte=${a.i}`;
-  // Artículos del mismo título (como el árbol de la BCN), con el inicio de su texto
-  const ruta = a.r.join("|");
-  let hermanos = c.articulos.filter(x => x.r.join("|") === ruta);
-  if (hermanos.length > 60) { const p = hermanos.indexOf(a); hermanos = hermanos.slice(Math.max(0, p - 30), p + 30); }
-  const inicio = x => x.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*(\(\d+\)\.?\s*)?/, "").slice(0, 80);
+  // Árbol de la norma junto al artículo (como el de la BCN): libro › título › párrafo › artículos.
+  // Se muestra el libro del artículo (o la norma entera si no tiene libros), con su título y párrafo abiertos.
   const ancho = matchMedia("(min-width: 1100px)").matches;
-  const lateral = hermanos.length > 1 ? `
-    <aside class="mismo-titulo"><details ${ancho ? "open" : ""}>
-      <summary><span class="mt-titulo">${esc(a.r[a.r.length - 1] || c.nombre)}</span>
-        <span class="mt-cuenta">${hermanos.length} artículos</span></summary>
-      <ol>${hermanos.map(x => `<li${x === a ? ' class="actual" aria-current="true"' : ""}><a href="#/${sigla}/${encodeURIComponent(x.n)}">
-        <b>Art. ${esc(x.n)}</b>${notaDe(sigla, x) ? " 📝" : ""}<small>${esc(inicio(x))}…</small></a></li>`).join("")}</ol>
-    </details></aside>` : "";
+  const lateral = arbolLateral(c, a, sigla, ancho);
   vista.classList.toggle("con-lateral", !!lateral);
   vista.innerHTML = `${lateral}<div class="cuerpo-articulo">
     <div class="codigo-nombre">${esc(c.nombre)}</div>
@@ -623,8 +656,9 @@ async function vistaArticulo(sigla, n) {
     </nav>
     <p class="fuente">Texto de LeyChile (BCN), descargado el ${esc(fechaCL(c.descargado))}.
       Prototipo de prueba: confirma siempre en la <a href="${urlBcn}" target="_blank" rel="noopener">versión oficial</a>.</p></div>`;
-  const actual = vista.querySelector(".mismo-titulo li.actual");
-  if (actual && ancho) { const ol = actual.parentElement; ol.scrollTop = actual.offsetTop - ol.clientHeight / 3; }
+  const actual = vista.querySelector(".mismo-titulo .art.actual");
+  const arbol = vista.querySelector(".mismo-titulo .arbol");
+  if (actual && arbol && ancho) arbol.scrollTop = actual.getBoundingClientRect().top - arbol.getBoundingClientRect().top - arbol.clientHeight / 3;
   pintarTexto();
   pintarPostits();
   $("#estado").addEventListener("click", () => {
