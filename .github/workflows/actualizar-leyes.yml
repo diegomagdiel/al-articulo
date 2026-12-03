@@ -23,6 +23,11 @@ jobs:
           python-version: "3.12"
       - name: Descargar códigos y leyes
         run: python -I herramientas/descargar_bcn.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Calcular "citado por" y relacionados por tema
+        run: node herramientas/indices.js
       - name: Guardar solo si la BCN cambió algo
         run: |
           if [ -n "$(git status --porcelain datos)" ]; then

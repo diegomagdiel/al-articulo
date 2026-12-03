@@ -83,6 +83,7 @@ async function cargarIndice() {
   INDICE.leyes = INDICE.leyes || [];
   for (const c of [...INDICE.codigos, ...INDICE.leyes]) for (const a of c.alias) ALIAS.push([normal(a), c.sigla]);
   ALIAS.sort((x, y) => y[0].length - x[0].length);
+  NORMAS_REF = Referencias.preparar([...INDICE.codigos, ...INDICE.leyes]);
 }
 const esCodigo = s => INDICE.codigos.some(c => c.sigla === s);
 const esPrecargada = s => INDICE.leyes.some(c => c.sigla === s);   // ley incluida en datos/ (funciona sin servidor)
@@ -649,6 +650,7 @@ async function vistaArticulo(sigla, n) {
       <button class="enlace" id="visto">Entendido</button></div>` : ""}
     <div class="texto-ley" id="texto"></div>
     <section class="postits" id="postits"></section>
+    <section class="concordancias" id="concordancias"></section>
     <div class="acciones">
       <button class="boton" id="copiar">Copiar cita</button>
       <a class="boton" href="${urlBcn}" target="_blank" rel="noopener">Ver en BCN ↗</a>
@@ -664,6 +666,7 @@ async function vistaArticulo(sigla, n) {
   if (actual && arbol && ancho) arbol.scrollTop = actual.getBoundingClientRect().top - arbol.getBoundingClientRect().top - arbol.clientHeight / 3;
   pintarTexto();
   pintarPostits();
+  pintarConcordancias(sigla, c, a);
   $("#estado").addEventListener("click", () => {
     const h = $("#historial"); if (!h) return;
     h.hidden = !h.hidden; $("#estado").setAttribute("aria-expanded", String(!h.hidden));
@@ -766,18 +769,77 @@ function destellar(el) { if (!MOVIMIENTO) return; el.classList.remove("destello"
 function pintarTexto() {
   const { sigla, a } = artActual;
   const subs = notaDe(sigla, a)?.subrayados || [];
+  const refs = referenciasDe(sigla, a);
   const L = a.t.length;
-  const partes = [];
-  let pos = 0;
-  for (const s of [...subs].sort((x, y) => x.a - y.a)) {
-    const ini = Math.max(pos, Math.min(s.a, L)), fin = Math.min(s.b, L);
+  // Cortes donde empieza o termina un subrayado o un enlace; cada tramo lleva su color y su enlace (si tiene)
+  const cortes = new Set([0, L]);
+  for (const s of subs) { cortes.add(Math.min(Math.max(s.a, 0), L)); cortes.add(Math.min(s.b, L)); }
+  for (const r of refs) { cortes.add(r.ini); cortes.add(r.fin); }
+  const puntos = [...cortes].sort((x, y) => x - y);
+  let html = "";
+  for (let i = 0; i < puntos.length - 1; i++) {
+    const ini = puntos[i], fin = puntos[i + 1];
     if (fin <= ini) continue;
-    partes.push(esc(a.t.slice(pos, ini)));
-    partes.push(`<mark class="${s.c}" title="${esc(etiqueta(s.c))}">${esc(a.t.slice(ini, fin))}</mark>`);
-    pos = fin;
+    let t = esc(a.t.slice(ini, fin));
+    const s = subs.find(x => x.a <= ini && fin <= x.b);
+    if (s) t = `<mark class="${s.c}" title="${esc(etiqueta(s.c))}">${t}</mark>`;
+    const r = refs.find(x => x.ini <= ini && fin <= x.fin);
+    if (r) t = `<a class="ref" href="${hrefArt(r.sigla, r.k)}">${t}</a>`;
+    html += t;
   }
-  partes.push(esc(a.t.slice(pos)));
-  $("#texto").innerHTML = partes.join("");
+  $("#texto").innerHTML = html;
+}
+
+/* ---------------- Concordancias: referencias del texto, "citado por" y relacionados por tema ---------------- */
+let NORMAS_REF = [];
+const EXTRA = {};   // sigla → Promise de datos/extra/<sigla>.json ("citado por" y relacionados, calculados cada noche)
+function hrefArt(s, k) {
+  const a = CODIGOS[s]?.porClave.get(k);
+  return `#/${s}/${encodeURIComponent(a ? a.n : k)}`;
+}
+function referenciasDe(sigla, a) {
+  if (a.refs) return a.refs;
+  const c = CODIGOS[sigla], L = c.articulos;
+  const existe = (s, k) => CODIGOS[s] ? CODIGOS[s].porClave.has(k)
+    : (esCodigo(s) || esPrecargada(s) || (API && /^ley\d+$/.test(s))) ? undefined : false;
+  const ctx = { sigla, normas: NORMAS_REF, existe,
+    anterior: a.pos > 0 ? L[a.pos - 1].k : null, siguiente: a.pos < L.length - 1 ? L[a.pos + 1].k : null };
+  const i = a.t.indexOf(a.e || "");
+  return (a.refs = Referencias.buscar(a.t, i >= 0 ? i + (a.e || "").length : 0, ctx)
+    .filter(r => !(r.sigla === sigla && r.k === a.k)));
+}
+function extraDe(sigla) {
+  if (!EXTRA[sigla]) EXTRA[sigla] = (esCodigo(sigla) || esPrecargada(sigla))
+    ? fetch(`datos/extra/${sigla}.json`).then(r => (r.ok ? r.json() : {})).catch(() => ({}))
+    : Promise.resolve(null);   // ley traída de la BCN: el "citado por" se calcula aquí, solo dentro de esa ley
+  return EXTRA[sigla];
+}
+const inicioTexto = x => x.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*(\(\d+\)\.?\s*)?/, "").slice(0, 110);
+function itemConcordancia(s, n) {
+  const a = CODIGOS[s]?.porClave.get(claveNum(n));
+  return `<li><a href="#/${s}/${encodeURIComponent(a ? a.n : n)}"><b>Art. ${esc(a ? a.n : n)} · ${esc(nombreCodigo(s))}</b>${notaDe(s, a || { k: claveNum(n) }) ? " 📝" : ""}
+    ${a ? `<small>${esc(inicioTexto(a))}…</small>` : ""}</a></li>`;
+}
+async function pintarConcordancias(sigla, c, a) {
+  const caja = $("#concordancias"); if (!caja) return;
+  const extra = await extraDe(sigla);
+  if (artActual?.a !== a) return;   // el usuario ya se fue a otro artículo
+  let citan, rel = [];
+  if (extra) { const e = extra[a.k] || {}; citan = e.c || []; rel = e.r || []; }
+  else citan = c.articulos.filter(x => x !== a && referenciasDe(sigla, x).some(r => r.sigla === sigla && r.k === a.k)).map(x => [sigla, x.n]);
+  // Para mostrar el inicio de cada artículo, se cargan las normas que falten (son pocas y quedan guardadas)
+  await Promise.all([...new Set([...citan, ...rel].map(x => x[0]))].map(s => cargarCodigo(s).catch(() => null)));
+  if (artActual?.a !== a) return;
+  const menciona = [...new Map(referenciasDe(sigla, a).map(r => [`${r.sigla}|${r.k}`, r])).values()];
+  let html = "";
+  if (menciona.length) html += `<details class="conc"${menciona.length <= 4 ? " open" : ""}><summary>Este artículo menciona <span class="mt-n">${menciona.length}</span></summary>
+    <ul>${menciona.map(r => itemConcordancia(r.sigla, CODIGOS[r.sigla]?.porClave.get(r.k)?.n || r.k)).join("")}</ul></details>`;
+  if (citan.length) html += `<details class="conc" open><summary>Citado por <span class="mt-n">${citan.length}</span></summary>
+    <ul>${citan.map(([s, n]) => itemConcordancia(s, n)).join("")}</ul></details>`;
+  if (rel.length) html += `<details class="conc"><summary>Relacionados por tema <span class="mt-n">${rel.length}</span></summary>
+    <p class="pista">Sugerencias automáticas por parecido del texto: no son concordancias oficiales.</p>
+    <ul>${rel.map(([s, n]) => itemConcordancia(s, n)).join("")}</ul></details>`;
+  caja.innerHTML = html ? `<h2>Concordancias</h2>${html}` : "";
 }
 function offsetsSeleccion() {
   const sel = window.getSelection();

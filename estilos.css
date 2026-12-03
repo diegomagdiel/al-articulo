@@ -317,3 +317,20 @@ main.con-lateral .cuerpo-articulo { min-width: 0; }
   .mismo-titulo { order: 0; margin-top: 0; position: sticky; top: 76px; }
   .mismo-titulo .arbol { max-height: calc(100vh - 190px); }
 }
+
+/* Referencias a otros artículos dentro del texto, y bloque de concordancias */
+.texto-ley a.ref { color: inherit; text-decoration: underline; text-decoration-color: var(--marca); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.texto-ley a.ref:hover { background: var(--marca-suave); border-radius: 3px; }
+.concordancias { margin: 22px 0 6px; }
+.concordancias h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); margin: 0 0 8px; }
+.conc { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; margin-bottom: 10px; }
+.conc > summary { cursor: pointer; padding: 11px 14px; font-weight: 600; font-size: 15px; list-style: none; }
+.conc > summary::-webkit-details-marker { display: none; }
+.conc > summary::after { content: "›"; float: right; color: var(--suave); transition: transform var(--rapido) var(--curva); }
+.conc[open] > summary::after { transform: rotate(90deg); }
+.conc .mt-n { color: var(--suave); font-weight: 400; font-size: 13px; margin-left: 4px; }
+.conc .pista { margin: 0 14px 6px; font-size: 12px; }
+.conc ul { list-style: none; margin: 0; padding: 0 6px 8px; }
+.conc li a { display: block; padding: 8px; border-radius: 8px; color: var(--tinta); text-decoration: none; font-size: 14px; }
+.conc li a:hover { background: var(--marca-suave); }
+.conc li small { display: block; color: var(--suave); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }

@@ -48,9 +48,15 @@ const BCNConv = (() => {
     + "(?:\\s*(" + SUF + ")(?![A-Za-z0-9_]))?", "d");
   const RE_SIMPLE = new RegExp("^" + ART + "\\s*(\\d+)");
 
+  // "DISPOSICIONES TRANSITORIAS" sí; "empresas de servicios transitorios" o una nota de la BCN, no (igual que en Python)
+  function esDivisionTransitoria(encabezado) {
+    const nombre = sinTildes(encabezado.split(" · ").slice(0, 2).join(" · ").toLowerCase());
+    return /\b(disposicion|disposiciones|articulo|articulos|norma|normas)\s+transitori/.test(nombre)
+      || /^\W*transitori[oa]s?\W*$/.test(nombre);
+  }
   function numeroArticulo(texto, ruta) {
     const t = texto.trim().replace(/^["“«]+\s*/, "");   // a veces la BCN deja una comilla antes de "Artículo"
-    const transitorio = ruta.some(r => sinTildes(r.toLowerCase()).includes("transitori"))
+    const transitorio = ruta.some(esDivisionTransitoria)
       || /^\s*Art[íi]culo\s+\S+\s+transitori/i.test(t);
     let m = t.match(RE_NUM), n;
     if (m && m[2] && t.slice(m.indices[1][1], m.indices[2][0]).includes(".")) {
@@ -116,13 +122,9 @@ const BCNConv = (() => {
       const [n, encabezado] = numeroArticulo(cuerpo, ruta);
       if (!n) return;
       let clave = n;
-      if (clave in vistos) {
+      if (clave in vistos) {   // numeración repetida (p. ej. el Libro IV del Código de Comercio): "1 (2)", "1 (3)"…
         vistos[n] += 1;
-        let libro = null;
-        for (const x of ruta) { libro = x.match(/(?:LIBRO|Libro)\s+([IVXLC]+|[A-ZÁÉÍÓÚ]{4,})/); if (libro) break; }
-        const etq = libro ? "Libro " + libro[1].toUpperCase() : String(vistos[n]);
-        clave = `${n} (${etq})`;
-        if (clave in vistos) clave = `${n} (${etq}, ${vistos[n]})`;
+        clave = `${n} (${vistos[n]})`;
       }
       if (!(clave in vistos)) vistos[clave] = 1;
       const art = { n: clave, e: encabezado, r: ruta.filter(x => x && !/^art[ií]culo\s/i.test(x)), t: cuerpo, m: notas, i: nodo.i };

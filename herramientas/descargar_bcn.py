@@ -88,10 +88,19 @@ def numero_ordinal(palabra):
     return None
 
 
+def es_division_transitoria(encabezado):
+    """'DISPOSICIONES TRANSITORIAS', 'Artículos transitorios' sí; 'empresas de servicios transitorios' (Código del
+    Trabajo) o una nota que menciona 'el artículo primero transitorio' no. Solo se mira el nombre de la división,
+    no las notas que la BCN agrega después del segundo ' · '."""
+    nombre = sin_tildes(" · ".join(encabezado.split(" · ")[:2]).lower())
+    return bool(re.search(r"\b(disposicion|disposiciones|articulo|articulos|norma|normas)\s+transitori", nombre)
+                or re.fullmatch(r"\W*transitori[oa]s?\W*", nombre))
+
+
 def numero_articulo(texto, ruta):
     """Devuelve (numero_normalizado, encabezado) o (None, None) si el fragmento no es un artículo."""
     t = re.sub(r'^["“«]+\s*', "", texto.strip())  # a veces la BCN deja una comilla antes de "Artículo"
-    transitorio = any("transitori" in sin_tildes(r.lower()) for r in ruta) or bool(
+    transitorio = any(es_division_transitoria(r) for r in ruta) or bool(
         re.match(r"^\s*Art[íi]culo\s+\S+\s+transitori", t, re.I))
     m = re.match(
         r"^(?:Art[íi]culo|ART[ÍI]CULO|Art\.?|ART\.?)\s*(\d+)\s*[°º]?\.?"       # número
@@ -208,17 +217,9 @@ def convertir(datos, sigla, nombre, raiz=None):
             omitidos += 1
             return
         clave = n
-        if clave in vistos:  # numeración repetida (p. ej. un libro con numeración propia): se desambigua
+        if clave in vistos:  # numeración repetida (p. ej. el Libro IV del Código de Comercio): "1 (2)", "1 (3)"…
             vistos[n] += 1
-            libro = None
-            for x in ruta:
-                libro = re.search(r"(?:LIBRO|Libro)\s+([IVXLC]+|[A-ZÁÉÍÓÚ]{4,})", x)
-                if libro:
-                    break
-            etiqueta = ("Libro " + libro.group(1).upper()) if libro else str(vistos[n])
-            clave = f"{n} ({etiqueta})"
-            if clave in vistos:
-                clave = f"{n} ({etiqueta}, {vistos[n]})"
+            clave = f"{n} ({vistos[n]})"
         vistos.setdefault(clave, 1)
         ruta_visible = [x for x in ruta if x and not re.match(r"(?i)art[ií]culo\s", x)]
         art = {"n": clave, "e": encabezado, "r": ruta_visible, "t": cuerpo, "m": notas, "i": nodo["i"]}

@@ -37,10 +37,21 @@ a Google, LeyChile o IURA, y si las notas tipo post-it en el teléfono sirven.
 - Las notas de cada persona viven en su propio navegador; cambiar de dirección (de la red local a la pública) obliga a
   pasarlas con "Exportar / Importar respaldo" en *Mis notas*.
 
+## Concordancias
+
+- **Referencias del texto**: `referencias.js` encuentra en cada artículo las menciones a otros ("artículo 1682",
+  "arts. 44 y 45 del Código Civil", "el artículo anterior") y la app las muestra como enlaces y en "Este artículo
+  menciona". Si la mención es a una norma que no se puede identificar (un decreto, un reglamento), no se enlaza.
+- **Citado por** y **Relacionados por tema**: `herramientas/indices.js` los calcula para los códigos y leyes
+  precargados y los deja en `datos/extra/<sigla>.json`. "Relacionados" son sugerencias automáticas por parecido del
+  texto (TF-IDF), no concordancias oficiales. En las leyes traídas a pedido, "citado por" se calcula solo dentro de
+  esa ley.
+
 ## Cómo actualizar los textos
 
 ```bash
 python -I herramientas/descargar_bcn.py
+node herramientas/indices.js
 ```
 
 Descarga desde el servicio público que usa el visor de LeyChile y regenera `datos/`. Los códigos y sus abreviaturas
@@ -60,4 +71,4 @@ hosting estático) funciona igual con los 15 códigos, pero no puede traer otras
 - Las notas viven en un solo navegador: si se borran los datos del navegador, se pierden (usar "Exportar respaldo").
 - Los textos son una foto del día de descarga; cada artículo enlaza a su versión oficial.
 - El Libro IV del Código de Comercio (antigua ley de quiebras, derogado) tiene numeración propia: sus artículos
-  aparecen como `1 (Libro IV)`.
+  aparecen como `1 (2)`.
