@@ -284,7 +284,9 @@ async function buscarTexto(palabras, sigla, soloExacta = false) {
   // Frase exacta: las palabras en ese orden, seguidas; solo se toleran hasta 2 palabras cortas entre ellas
   // ("nulidad absoluta", "nulidad de la sentencia" aunque "de la" no se escriba)
   const escapar = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const reFrase = palabras.length > 1 ? new RegExp(palabras.map(escapar).join("(?:\\W+[a-z]{1,3}){0,2}\\W+")) : null;
+  // Singular y plural cuentan igual: "vicios" encuentra "vicio", "acciones" encuentra "acción"
+  palabras = palabras.map(w => w.length > 4 && !/\d/.test(w) ? w.replace(/(es|s)$/, "") : w);
+  const reFrase = palabras.length > 1 ? new RegExp(palabras.map(escapar).join("[a-z]*(?:\\W+[a-z]{1,3}){0,2}\\W+")) : null;
   const exactas = [], otras = [];
   for (const s of siglas) {
     for (const a of CODIGOS[s].articulos) {
@@ -303,12 +305,13 @@ async function buscarTexto(palabras, sigla, soloExacta = false) {
   exactas.sort((x, y) => y.puntos - x.puntos);
   otras.sort((x, y) => y.puntos - x.puntos);
   let top;
-  if (reFrase && exactas.length && otras.length) {
-    top = [{ titulo: `Frase exacta (${exactas.length})` }, ...exactas.slice(0, 20),
-      { titulo: `Con las palabras separadas (${otras.length})` }, ...otras.slice(0, Math.max(5, 25 - exactas.length))];
-  } else top = [...exactas, ...otras].slice(0, 25);
-  if (!top.length) top.push({ ayuda: soloExacta ? "Ningún artículo tiene esa frase exacta." : "Sin resultados en los códigos." });
-  else if (reFrase && !soloExacta && !exactas.length) top.unshift({ ayuda: "Nadie usa esa frase exacta; estos artículos tienen las palabras por separado." });
+  if (reFrase) {   // varias palabras: siempre se separa lo exacto de lo que tiene las palabras sueltas
+    top = exactas.length ? [{ titulo: `Frase exacta (${exactas.length})` }, ...exactas.slice(0, 20)]
+      : [{ ayuda: "Sin resultados exactos." }];
+    if (otras.length) top.push({ titulo: `Con las palabras por separado (${otras.length})` }, ...otras.slice(0, Math.max(5, 25 - exactas.length)));
+    if (!exactas.length && !otras.length) top = [{ ayuda: "Sin resultados." }];
+  } else top = otras.slice(0, 25);
+  if (!top.length) top.push({ ayuda: "Sin resultados en los códigos." });
   top.palabras = palabras;
   return top;
 }
