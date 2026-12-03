@@ -1,5 +1,5 @@
 {
- "actualizado": "2026-12-02",
+ "actualizado": "2026-12-03",
  "codigos": [
   {
    "sigla": "cpr",
@@ -365,8 +365,8 @@
    "idNorma": 1168463,
    "identificacion": "Ley 21389",
    "vigenteDesde": "2021-11-18",
-   "articulos": 11,
-   "descargado": "2026-11-09",
+   "articulos": 12,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Registro Nacional de Deudores de Pensiones de Alimentos"
   },
@@ -380,8 +380,8 @@
    "idNorma": 1075210,
    "identificacion": "Ley 20830",
    "vigenteDesde": "2022-03-10",
-   "articulos": 49,
-   "descargado": "2026-11-09",
+   "articulos": 50,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Acuerdo de unión civil"
   },
@@ -524,8 +524,8 @@
    "idNorma": 233421,
    "identificacion": "Ley 19983",
    "vigenteDesde": "2020-06-03",
-   "articulos": 14,
-   "descargado": "2026-11-09",
+   "articulos": 15,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Factura (transferencia y mérito ejecutivo)"
   },
@@ -552,9 +552,9 @@
    ],
    "idNorma": 141599,
    "identificacion": "Ley 19628",
-   "vigenteDesde": "2026-12-01",
-   "articulos": 13,
-   "descargado": "2026-12-02",
+   "vigenteDesde": "2023-05-09",
+   "articulos": 27,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Protección de la vida privada (datos personales)"
   },
@@ -596,8 +596,8 @@
    "idNorma": 1200096,
    "identificacion": "Ley 21643",
    "vigenteDesde": "2025-01-03",
-   "articulos": 7,
-   "descargado": "2026-11-09",
+   "articulos": 8,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Ley Karin (acoso laboral y sexual)"
   },
@@ -669,8 +669,8 @@
    "idNorma": 1008668,
    "identificacion": "Ley 20393",
    "vigenteDesde": "2024-09-01",
-   "articulos": 38,
-   "descargado": "2026-11-09",
+   "articulos": 39,
+   "descargado": "2026-12-03",
    "tipo": "ley",
    "tema": "Responsabilidad penal de las personas jurídicas"
   },
