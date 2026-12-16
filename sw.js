@@ -1,7 +1,7 @@
 // Funciona sin conexión después de la primera visita: muestra lo guardado y actualiza en segundo plano.
-const CACHE = "al-articulo-v12";
+const CACHE = "al-articulo-v13";
 // Al cambiar app.js, convertir.js o estilos.css: subir el ?v= en index.html y aquí, y el número de CACHE.
-const BASICOS = ["./", "index.html", "estilos.css?v=11", "convertir.js?v=11", "referencias.js?v=11", "app.js?v=11", "manifest.webmanifest", "icono.svg", "datos/indice.json"];
+const BASICOS = ["./", "index.html", "estilos.css?v=12", "convertir.js?v=12", "referencias.js?v=12", "app.js?v=12", "manifest.webmanifest", "icono.svg", "datos/indice.json"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICOS)).then(() => self.skipWaiting()));

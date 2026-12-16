@@ -326,7 +326,7 @@ function fragmento(a, palabras) {
   let html = esc((desde ? "…" : "") + t.slice(desde, desde + 170));
   if (palabras) for (const w of palabras) {
     const pat = w.replace(/[aeiounc]/g, ch => ({ a: "[aáà]", e: "[eéè]", i: "[iíì]", o: "[oóò]", u: "[uúüù]", n: "[nñ]", c: "[cç]" }[ch]));
-    html = html.replace(new RegExp(`(${pat})`, "gi"), "<b>$1</b>");
+    html = html.replace(new RegExp(`(${pat}[a-záéíóúüñ]*)`, "gi"), "<b>$1</b>");
   }
   return html;
 }
@@ -552,25 +552,63 @@ async function vistaIndiceCodigo(sigla) {
   catch { vista.innerHTML = `<p>No se pudo traer ${esc(nombreCodigo(sigla))} desde la BCN.</p>`; return; }
   const conNotas = c.articulos.filter(a => notaDe(sigla, a));
   const filtrar = indiceSoloNotas && conNotas.length;
-  let html = `<div class="codigo-nombre">${esc(c.nombre)}</div><h1>${esc(c.nombreLargo ? c.nombreLargo : "Índice")}</h1>
+  if (indiceBusqueda.sigla !== sigla) indiceBusqueda = { sigla, texto: "" };
+  vista.innerHTML = `<div class="codigo-nombre">${esc(c.nombre)}</div><h1>${esc(c.nombreLargo ? c.nombreLargo : "Índice")}</h1>
     <p class="pista">${c.articulos.length} artículos · ${lineaNorma(c)}</p>
+    <div class="buscar-en">
+      <input id="buscar-en" type="search" enterkeyhint="search" autocomplete="off"
+        placeholder="🔎 Buscar palabras en ${esc(c.nombre)}…" aria-label="Buscar palabras dentro de ${esc(c.nombre)}">
+      <p class="pista" id="buscar-en-cuenta" aria-live="polite"></p>
+    </div>
     ${conNotas.length ? `<div class="filtros">
       <button class="chip ${!filtrar ? "activo" : ""}" data-indice-notas="0">Todos</button>
-      <button class="chip ${filtrar ? "activo" : ""}" data-indice-notas="1">📝 Con notas (${conNotas.length})</button></div>` : ""}`;
-  let rutaPrev = "";
-  html += `<ul class="lista">`;
-  for (const a of (filtrar ? conNotas : c.articulos)) {
-    const r = a.r.join(" › ");
-    if (r !== rutaPrev) { html += `</ul><h2>${esc(a.r[a.r.length - 1] || "General")}</h2><ul class="lista">`; rutaPrev = r; }
-    html += `<li><a href="#/${sigla}/${encodeURIComponent(a.n)}">${esc(etiquetaArt(a))}${notaDe(sigla, a) ? " 📝" : ""}
-      <small>${esc(filtrar ? (notaDe(sigla, a).postits.map(p => p.texto).filter(Boolean).join(" · ") || `${notaDe(sigla, a).subrayados.length} subrayado(s)`).slice(0, 120)
-        : a.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*/, "").slice(0, 90) + "…")}</small></a></li>`;
-  }
-  vista.innerHTML = html + `</ul>`;
+      <button class="chip ${filtrar ? "activo" : ""}" data-indice-notas="1">📝 Con notas (${conNotas.length})</button></div>` : ""}
+    <div id="indice-lista"></div>`;
+  const caja = $("#buscar-en"), cuenta = $("#buscar-en-cuenta"), lista = $("#indice-lista");
+  caja.value = indiceBusqueda.texto;
+  const pintar = () => {
+    indiceBusqueda.texto = caja.value;
+    const texto = caja.value.trim();
+    const exacta = /^["“”]/.test(texto);
+    // Mismas reglas que el buscador general: sin tildes y singular/plural iguales ("documentos" → "documento")
+    const palabras = normal(texto).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 2)
+      .map(w => w.length > 4 && !/\d/.test(w) ? w.replace(/(es|s)$/, "") : w);
+    const escapar = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const reFrase = exacta && palabras.length > 1 ? new RegExp(palabras.map(escapar).join("[a-z]*(?:\\W+[a-z]{1,3}){0,2}\\W+")) : null;
+    let arts = filtrar ? conNotas : c.articulos;
+    if (palabras.length) arts = arts.filter(a => {
+      if (!a.tn) a.tn = normal(a.t);
+      return palabras.every(w => a.tn.includes(w)) && (!reFrase || reFrase.test(a.tn));
+    });
+    cuenta.textContent = !palabras.length ? ""
+      : arts.length ? `${arts.length} artículo${arts.length === 1 ? "" : "s"} con «${texto.replace(/["“”]/g, "")}»`
+      : "Sin resultados en esta norma.";
+    let html = "", rutaPrev = null;
+    const mostrar = palabras.length ? arts.slice(0, 600) : arts;   // sin búsqueda: el índice completo
+    for (const a of mostrar) {
+      const r = a.r.join(" › ");
+      if (r !== rutaPrev) { html += `${rutaPrev === null ? "" : "</ul>"}<h2>${esc(a.r[a.r.length - 1] || "General")}</h2><ul class="lista">`; rutaPrev = r; }
+      const detalle = palabras.length ? fragmento(a, palabras)
+        : esc(filtrar ? (notaDe(sigla, a).postits.map(p => p.texto).filter(Boolean).join(" · ") || `${notaDe(sigla, a).subrayados.length} subrayado(s)`).slice(0, 120)
+          : a.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*/, "").slice(0, 90) + "…");
+      html += `<li><a href="#/${sigla}/${encodeURIComponent(a.n)}">${esc(etiquetaArt(a))}${notaDe(sigla, a) ? " 📝" : ""}<small>${detalle}</small></a></li>`;
+    }
+    if (rutaPrev !== null) html += "</ul>";
+    if (arts.length > mostrar.length) html += `<p class="pista">Se muestran los primeros ${mostrar.length}. Agrega otra palabra para acotar.</p>`;
+    lista.innerHTML = html;
+  };
+  let espera;
+  caja.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintar, 120); });
+  caja.addEventListener("keydown", e => {
+    if (e.key === "Enter") caja.blur();
+    if (e.key === "Escape") { caja.value = ""; pintar(); }
+  });
+  pintar();
   vista.querySelectorAll("[data-indice-notas]").forEach(b => b.addEventListener("click", () => {
     indiceSoloNotas = b.dataset.indiceNotas === "1"; vistaIndiceCodigo(sigla);
   }));
 }
+let indiceBusqueda = { sigla: null, texto: "" };
 let indiceSoloNotas = false;
 
 // "libro › título › párrafo": nombres de las divisiones que usa la norma, en orden
