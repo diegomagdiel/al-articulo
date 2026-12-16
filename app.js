@@ -583,19 +583,34 @@ async function vistaIndiceCodigo(sigla) {
     cuenta.textContent = !palabras.length ? ""
       : arts.length ? `${arts.length} artículo${arts.length === 1 ? "" : "s"} con «${texto.replace(/["“”]/g, "")}»`
       : "Sin resultados en esta norma.";
-    let html = "", rutaPrev = null;
     const mostrar = palabras.length ? arts.slice(0, 600) : arts;   // sin búsqueda: el índice completo
+    // Árbol desplegable libro › título › párrafo (pedido de la usuaria). Cerrado al entrar; al buscar, abierto.
+    const abrir = palabras.length > 0 || filtrar;
+    const porRama = new Map();
+    for (const a of mostrar) for (let i = 1; i <= a.r.length; i++) { const k = a.r.slice(0, i).join("|"); porRama.set(k, (porRama.get(k) || 0) + 1); }
+    let html = "", pila = [];
     for (const a of mostrar) {
-      const r = a.r.join(" › ");
-      if (r !== rutaPrev) { html += `${rutaPrev === null ? "" : "</ul>"}<h2>${esc(a.r[a.r.length - 1] || "General")}</h2><ul class="lista">`; rutaPrev = r; }
+      let comun = 0;
+      while (comun < pila.length && comun < a.r.length && pila[comun] === a.r[comun]) comun++;
+      while (pila.length > comun) { html += "</div></details>"; pila.pop(); }
+      while (pila.length < a.r.length) {
+        const nivel = pila.length, k = a.r.slice(0, nivel + 1).join("|");
+        html += `<details class="nivel n${Math.min(nivel, 2)}"${abrir ? " open" : ""}><summary>${esc(a.r[nivel].replace(/\s*·\s*V[ée]anse\b.*$/i, ""))}<span class="mt-n">${porRama.get(k)}</span></summary><div>`;
+        pila.push(a.r[nivel]);
+      }
       const detalle = palabras.length ? fragmento(a, palabras)
         : esc(filtrar ? (notaDe(sigla, a).postits.map(p => p.texto).filter(Boolean).join(" · ") || `${notaDe(sigla, a).subrayados.length} subrayado(s)`).slice(0, 120)
           : a.t.replace(/^\s*(Art[íi]culo|Art\.|ART[ÍI]CULO|ART\.)\s*[^\s]+\s*/, "").slice(0, 90) + "…");
-      html += `<li><a href="#/${sigla}/${encodeURIComponent(a.n)}">${esc(etiquetaArt(a))}${notaDe(sigla, a) ? " 📝" : ""}<small>${detalle}</small></a></li>`;
+      html += `<a class="art" href="#/${sigla}/${encodeURIComponent(a.n)}"><b>${esc(etiquetaArt(a))}</b>${notaDe(sigla, a) ? " 📝" : ""}<small>${detalle}</small></a>`;
     }
-    if (rutaPrev !== null) html += "</ul>";
+    html += "</div></details>".repeat(pila.length);
+    const hayNiveles = mostrar.some(a => a.r.length);
+    html = (hayNiveles ? `<div class="filtros"><button class="chip" data-arbol="1">Desplegar todo</button><button class="chip" data-arbol="0">Contraer todo</button></div>` : "")
+      + `<div class="arbol indice-arbol">${html}</div>`;
     if (arts.length > mostrar.length) html += `<p class="pista">Se muestran los primeros ${mostrar.length}. Agrega otra palabra para acotar.</p>`;
     lista.innerHTML = html;
+    lista.querySelectorAll("[data-arbol]").forEach(b => b.addEventListener("click", () =>
+      lista.querySelectorAll("details.nivel").forEach(d => d.open = b.dataset.arbol === "1")));
   };
   let espera;
   caja.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(pintar, 120); });
